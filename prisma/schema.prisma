@@ -1,0 +1,209 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Enum para perfis de usuário
+enum PerfilUsuario {
+  ADMINISTRADOR
+  GESTOR
+  COLABORADOR
+}
+
+// Enum para status de processo seletivo
+enum StatusProcessoSeletivo {
+  ABERTO
+  FECHADO
+  CANCELADO
+}
+
+// Enum para status de candidato
+enum StatusCandidato {
+  TRIAGEM
+  ENTREVISTA
+  APROVADO
+  REJEITADO
+  CONTRATADO
+}
+
+// Enum para status de avaliação
+enum StatusAvaliacao {
+  PENDENTE
+  EM_ANDAMENTO
+  CONCLUIDA
+  CANCELADA
+}
+
+// Modelo Empresa
+model Empresa {
+  id            String   @id @default(uuid())
+  nomeFantasia  String
+  razaoSocial   String
+  cnpj          String   @unique
+  endereco      String?
+  telefone      String?
+  email         String?
+  ativo         Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relacionamentos
+  colaboradores        Colaborador[]
+  processosSeletivos   ProcessoSeletivo[]
+  avaliacoesDesempenho AvaliacaoDesempenho[]
+
+  @@map("empresas")
+}
+
+// Modelo Colaborador
+model Colaborador {
+  id            String    @id @default(uuid())
+  nome          String
+  cpf           String    @unique
+  dataNascimento DateTime
+  cargo         String
+  departamento  String?
+  salario       Decimal?  @db.Decimal(10, 2)
+  dataAdmissao  DateTime
+  dataDemissao  DateTime?
+  ativo         Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Foreign Keys
+  empresaId     String
+  empresa       Empresa   @relation(fields: [empresaId], references: [id])
+
+  // Relacionamentos
+  usuario       Usuario?
+  avaliacoesComoAvaliador AvaliacaoDesempenho[] @relation("Avaliador")
+  avaliacoesComoAvaliado  AvaliacaoDesempenho[] @relation("Avaliado")
+
+  @@map("colaboradores")
+}
+
+// Modelo Usuário
+model Usuario {
+  id            String        @id @default(uuid())
+  email         String        @unique
+  senha         String
+  perfil        PerfilUsuario
+  ativo         Boolean       @default(true)
+  ultimoLogin   DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  // Foreign Keys
+  colaboradorId String        @unique
+  colaborador   Colaborador   @relation(fields: [colaboradorId], references: [id])
+
+  // Relacionamento com logs de auditoria
+  logsAuditoria LogAuditoria[]
+
+  @@map("usuarios")
+}
+
+// Modelo Processo Seletivo
+model ProcessoSeletivo {
+  id            String                @id @default(uuid())
+  tituloVaga    String
+  descricao     String
+  requisitos    String?
+  departamento  String?
+  salarioMin    Decimal?              @db.Decimal(10, 2)
+  salarioMax    Decimal?              @db.Decimal(10, 2)
+  status        StatusProcessoSeletivo @default(ABERTO)
+  dataAbertura  DateTime              @default(now())
+  dataFechamento DateTime?
+  ativo         Boolean               @default(true)
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  // Foreign Keys
+  empresaId     String
+  empresa       Empresa               @relation(fields: [empresaId], references: [id])
+
+  // Relacionamentos
+  candidatos    Candidato[]
+
+  @@map("processos_seletivos")
+}
+
+// Modelo Candidato
+model Candidato {
+  id            String        @id @default(uuid())
+  nome          String
+  email         String
+  telefone      String?
+  curriculoPath String?
+  status        StatusCandidato @default(TRIAGEM)
+  observacoes   String?
+  dataInscricao DateTime      @default(now())
+  ativo         Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  // Foreign Keys
+  processoSeletivoId String
+  processoSeletivo   ProcessoSeletivo @relation(fields: [processoSeletivoId], references: [id])
+
+  @@map("candidatos")
+}
+
+// Modelo Avaliação de Desempenho
+model AvaliacaoDesempenho {
+  id            String        @id @default(uuid())
+  titulo        String
+  descricao     String?
+  competencias  Json?         // Array de competências em JSON
+  dataInicio    DateTime
+  dataFim       DateTime
+  status        StatusAvaliacao @default(PENDENTE)
+  feedback      String?
+  nota          Decimal?      @db.Decimal(3, 2)
+  observacoes   String?
+  ativo         Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  // Foreign Keys
+  empresaId     String
+  empresa       Empresa       @relation(fields: [empresaId], references: [id])
+  avaliadorId   String
+  avaliador     Colaborador   @relation("Avaliador", fields: [avaliadorId], references: [id])
+  avaliadoId    String
+  avaliado      Colaborador   @relation("Avaliado", fields: [avaliadoId], references: [id])
+
+  @@map("avaliacoes_desempenho")
+}
+
+// Modelo para logs de auditoria
+model LogAuditoria {
+  id            String   @id @default(uuid())
+  tabela        String
+  operacao      String   // INSERT, UPDATE, DELETE, LOGIN, LOGOUT, etc.
+  registroId    String?
+  dadosAnteriores Json?
+  dadosNovos    Json?
+  usuarioId     String?
+  ip            String?
+  userAgent     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relacionamento com usuário (opcional)
+  usuario       Usuario? @relation(fields: [usuarioId], references: [id])
+
+  @@map("logs_auditoria")
+  @@index([tabela])
+  @@index([operacao])
+  @@index([usuarioId])
+  @@index([createdAt])
+}
